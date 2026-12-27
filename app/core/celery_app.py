@@ -9,9 +9,8 @@ logger = logging.getLogger(__name__)
 # Получаем URL Redis из окружения
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
-# Создаём приложение.
-# include=["app.tasks"] — это ключевой момент! Он говорит Celery
-# лениво загрузить задачи, избегая циклических импортов на старте.
+# Создаём приложение
+# include=["app.tasks"] — это ключевой момент! Он говорит Celery лениво загрузить задачи, избегая циклических импортов на старте
 celery_app = Celery(
     "notification_worker",
     broker=REDIS_URL,

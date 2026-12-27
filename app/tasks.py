@@ -1,13 +1,15 @@
 import asyncio
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
+import redis as redis_sync
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.celery_app import celery_app
 from app.database import async_session_maker
 from app.models.notification import Notification
+from app.rate_limiter.redis_rate_limit import allow
 from app.services.notification_sender import send_pending_notifications
 from app.services.quiet_hours import is_quiet, next_allowed_time
 from retry_logic import next_retry_delay, register_failure
@@ -44,6 +46,13 @@ async def _process_pending_async():
 
     # создаем движок для бд
     engine = create_async_engine(database_url, echo=False)
+
+    redis_client = redis_sync.Redis(
+        host=os.getenv("REDIS_HOST", "localhost"),
+        port=int(os.getenv("REDIS_PORT", 6379)),
+        decode_responses=True,
+    )
+
     # создаем асинхронную сессию
     session_maker = async_sessionmaker(
         # указываем синхронный или асинхронный и коммит что ли
@@ -103,6 +112,20 @@ async def _process_pending_async():
                             print(f"Событие {event.id} перенесено на {new_send_at}")
                             continue  # Пропускаем отправку
 
+                    user_id = event.user.id
+                    key = f"rate_limit:delivery:{user_id}"
+                    limit = int(os.getenv("RATE_LIMIT", 5))
+                    window = int(os.getenv("RATE_WINDOW", 60))
+
+                    if not allow(redis_client, key, limit, window):
+                        ttl = redis_client.ttl(key)
+                        if ttl > 0:
+                            event.send_at = now + timedelta(seconds=ttl)
+                        else:
+                            event.send_at = now + timedelta(seconds=window)
+                        await session.commit()
+                        continue
+
                     # отравляем сообщение по событию конкретному
                     await send_pending_notifications(event)
 
@@ -123,5 +146,6 @@ async def _process_pending_async():
 
     # завершаем ошибку после корректного выполнения - после выполнения события
     finally:
+        redis_client.close()
         # ГАРАНТИРОВАННО закрываем пул соединений с БД при завершении задачи
         await engine.dispose()

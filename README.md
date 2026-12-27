@@ -13,6 +13,7 @@
 - Тихие часы: отладка уведомлений до разрешённого времени
 - Celery Beat: планировщик периодических задач
 - Retry-логика с экспоненциальной задержкой (1 → 5 → 30 минут) и лимитом попыток
+- Покрытие unit и интеграционными тестами (pytest): rate limiter, тихие часы, retry-логика, классификация ошибок доставки
 
 ### 🚧 В работе (In progress)
 - Rate limiting на Redis (не чаще 1 уведомления в 5 минут на пользователя):
@@ -32,6 +33,13 @@
 ## Запуск
 
 ```bash
-docker-compose up -d
-alembic upgrade head
-uvicorn main:app --reload
+# 1. Клонируем и создаем конфиг
+git clone <url>
+cp .env.example .env  # <-- обязательно!
+
+# 2. Поднимаем БД, Redis и само приложение
+docker-compose up -d --build
+
+# 3. Применяем миграции (если не применяются автоматически при старте)
+docker-compose exec app alembic upgrade head
+```
