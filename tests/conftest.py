@@ -1,4 +1,8 @@
+import os
+
+import pytest
 import pytest_asyncio
+import redis
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
@@ -8,7 +12,8 @@ from app.database import Base, get_db
 from app.models import User
 from main import app
 
-TEST_DATABASE_URL = "postgresql+asyncpg://notification_user:change_me_in_production@localhost:5432/test_db"
+TEST_DB_HOST = os.getenv("POSTGRES_HOST", "localhost")
+TEST_DATABASE_URL = f"postgresql+asyncpg://notification_user:change_me_in_production@{TEST_DB_HOST}:5432/test_db"
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -53,3 +58,12 @@ async def test_user_chat_id(async_session):
     await async_session.refresh(user)  # Чтобы убедиться, что он точно в БД
 
     return user.telegram_chat_id
+
+
+@pytest.fixture(scope="function")
+def redis_client():
+    client = redis.Redis(host="localhost", port=6379, db=15)
+    client.flushdb()
+    yield client
+    client.flushdb()
+    client.close()
