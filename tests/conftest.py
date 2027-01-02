@@ -1,6 +1,8 @@
 import os
 
+import pytest
 import pytest_asyncio
+import redis
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
@@ -56,3 +58,12 @@ async def test_user_chat_id(async_session):
     await async_session.refresh(user)  # Чтобы убедиться, что он точно в БД
 
     return user.telegram_chat_id
+
+
+@pytest.fixture(scope="function")
+def redis_client():
+    client = redis.Redis(host="localhost", port=6379, db=15)
+    client.flushdb()
+    yield client
+    client.flushdb()
+    client.close()
